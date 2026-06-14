@@ -1,0 +1,403 @@
+import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
+import { AuthProvider, useAuth } from './hooks/useAuth';
+import { Sidebar, PublicLayout } from './components/Layout';
+import { Toaster } from 'react-hot-toast';
+
+// Pages
+import { LoginPage, RegisterPage } from './pages/LoginPage';
+import { AdminDashboard } from './pages/admin/DashboardPage';
+import { UsersPage } from './pages/admin/UsersPage';
+import { StudentsPage } from './pages/admin/StudentsPage';
+import { TutorsPage } from './pages/admin/TutorsPage';
+import { PaymentsPage } from './pages/admin/PaymentsPage';
+import { SchedulesPage } from './pages/admin/SchedulesPage';
+import { WithdrawalsPage } from './pages/admin/WithdrawalsPage';
+import { CMSPage } from './pages/admin/CMSPage';
+import { AuditPage } from './pages/admin/AuditPage';
+import { GraduationCap, Loader2 } from 'lucide-react';
+
+function ProtectedRoute({ children, allowedRoles }: { children: React.ReactNode; allowedRoles: string[] }) {
+  const { user, role, loading } = useAuth();
+
+  if (loading) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-gray-50">
+        <div className="text-center">
+          <Loader2 className="w-8 h-8 animate-spin text-blue-600 mx-auto mb-4" />
+          <p className="text-gray-500">Memuat...</p>
+        </div>
+      </div>
+    );
+  }
+
+  if (!user || !role) {
+    return <Navigate to="/login" replace />;
+  }
+
+  if (!allowedRoles.includes(role.name)) {
+    return <Navigate to="/" replace />;
+  }
+
+  return <Sidebar>{children}</Sidebar>;
+}
+
+function PublicRoute({ children }: { children: React.ReactNode }) {
+  const { user, role, loading } = useAuth();
+
+  if (loading) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-gray-50">
+        <Loader2 className="w-8 h-8 animate-spin text-blue-600" />
+      </div>
+    );
+  }
+
+  if (user && role) {
+    const dashboardPath = `/${role.name}`;
+    return <Navigate to={dashboardPath} replace />;
+  }
+
+  return <>{children}</>;
+}
+
+function HomePage() {
+  return (
+    <div className="min-h-screen bg-gradient-to-br from-blue-600 to-indigo-700">
+      <PublicLayout>
+        <div className="min-h-screen flex flex-col">
+          <header className="bg-white/10 backdrop-blur-lg border-b border-white/20">
+            <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4 flex items-center justify-between">
+              <div className="flex items-center gap-3">
+                <div className="w-10 h-10 bg-white rounded-xl flex items-center justify-center">
+                  <GraduationCap className="w-6 h-6 text-blue-600" />
+                </div>
+                <span className="text-xl font-bold text-white">TutorMaster</span>
+              </div>
+              <a
+                href="/login"
+                className="px-4 py-2 bg-white text-blue-600 rounded-lg font-medium hover:bg-blue-50 transition-colors"
+              >
+                Masuk
+              </a>
+            </div>
+          </header>
+
+          <main className="flex-1 flex items-center justify-center px-4">
+            <div className="text-center max-w-3xl">
+              <h1 className="text-4xl md:text-6xl font-bold text-white mb-6">
+                Temukan Tutor Terbaik untuk Anak Anda
+              </h1>
+              <p className="text-xl text-blue-100 mb-8">
+                Platform tutoring terpercaya dengan tutor berpengalaman dan kurikulum terstruktur untuk membantu anak mencapai potensi terbaiknya.
+              </p>
+              <div className="flex flex-col sm:flex-row gap-4 justify-center">
+                <a
+                  href="/register"
+                  className="px-8 py-4 bg-white text-blue-600 rounded-xl font-bold text-lg hover:bg-blue-50 transition-all shadow-lg hover:shadow-xl"
+                >
+                  Daftar Sekarang - Gratis!
+                </a>
+                <a
+                  href="/login"
+                  className="px-8 py-4 bg-white/10 text-white rounded-xl font-bold text-lg hover:bg-white/20 transition-all border border-white/30"
+                >
+                  Pelajari Lebih Lanjut
+                </a>
+              </div>
+
+              <div className="mt-16 grid grid-cols-2 md:grid-cols-4 gap-8">
+                <div className="text-center">
+                  <p className="text-4xl font-bold text-white">500+</p>
+                  <p className="text-blue-200">Tutor Aktif</p>
+                </div>
+                <div className="text-center">
+                  <p className="text-4xl font-bold text-white">5000+</p>
+                  <p className="text-blue-200">Siswa</p>
+                </div>
+                <div className="text-center">
+                  <p className="text-4xl font-bold text-white">10000+</p>
+                  <p className="text-blue-200">Sesi Selesai</p>
+                </div>
+                <div className="text-center">
+                  <p className="text-4xl font-bold text-white">98%</p>
+                  <p className="text-blue-200">Kepuasan</p>
+                </div>
+              </div>
+            </div>
+          </main>
+
+          <footer className="bg-white/5 border-t border-white/10 py-8">
+            <div className="max-w-7xl mx-auto px-4 text-center text-blue-200">
+              <p>&copy; 2024 TutorMaster. All rights reserved.</p>
+            </div>
+          </footer>
+        </div>
+      </PublicLayout>
+    </div>
+  );
+}
+
+function PlaceholderPage({ title }: { title: string }) {
+  const { user, role } = useAuth();
+  return (
+    <div className="space-y-6">
+      <h1 className="text-2xl font-bold text-gray-900">{title}</h1>
+      <div className="bg-white rounded-xl border border-gray-200 p-12 text-center">
+        <p className="text-gray-500">Halaman ini sedang dalam pengembangan.</p>
+        <p className="text-sm text-gray-400 mt-2">Role: {role?.name} | User: {user?.full_name}</p>
+      </div>
+    </div>
+  );
+}
+
+function AppRoutes() {
+  return (
+    <Routes>
+      {/* Public Routes */}
+      <Route
+        path="/"
+        element={
+          <PublicRoute>
+            <HomePage />
+          </PublicRoute>
+        }
+      />
+      <Route
+        path="/login"
+        element={
+          <PublicRoute>
+            <LoginPage />
+          </PublicRoute>
+        }
+      />
+      <Route
+        path="/register"
+        element={
+          <PublicRoute>
+            <RegisterPage />
+          </PublicRoute>
+        }
+      />
+
+      {/* Admin Routes */}
+      <Route
+        path="/admin"
+        element={
+          <ProtectedRoute allowedRoles={['admin']}>
+            <AdminDashboard />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/admin/users"
+        element={
+          <ProtectedRoute allowedRoles={['admin']}>
+            <UsersPage />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/admin/students"
+        element={
+          <ProtectedRoute allowedRoles={['admin']}>
+            <StudentsPage />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/admin/tutors"
+        element={
+          <ProtectedRoute allowedRoles={['admin']}>
+            <TutorsPage />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/admin/payments"
+        element={
+          <ProtectedRoute allowedRoles={['admin']}>
+            <PaymentsPage />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/admin/schedules"
+        element={
+          <ProtectedRoute allowedRoles={['admin']}>
+            <SchedulesPage />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/admin/withdrawals"
+        element={
+          <ProtectedRoute allowedRoles={['admin']}>
+            <WithdrawalsPage />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/admin/reports"
+        element={
+          <ProtectedRoute allowedRoles={['admin']}>
+            <PlaceholderPage title="Laporan Sesi" />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/admin/analytics"
+        element={
+          <ProtectedRoute allowedRoles={['admin']}>
+            <PlaceholderPage title="Analitik" />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/admin/cms"
+        element={
+          <ProtectedRoute allowedRoles={['admin']}>
+            <CMSPage />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/admin/audit"
+        element={
+          <ProtectedRoute allowedRoles={['admin']}>
+            <AuditPage />
+          </ProtectedRoute>
+        }
+      />
+
+      {/* Parent Routes */}
+      <Route
+        path="/parent"
+        element={
+          <ProtectedRoute allowedRoles={['parent']}>
+            <PlaceholderPage title="Dashboard Orang Tua" />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/parent/students"
+        element={
+          <ProtectedRoute allowedRoles={['parent']}>
+            <PlaceholderPage title="Data Siswa" />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/parent/schedules"
+        element={
+          <ProtectedRoute allowedRoles={['parent']}>
+            <PlaceholderPage title="Jadwal Les" />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/parent/payments"
+        element={
+          <ProtectedRoute allowedRoles={['parent']}>
+            <PlaceholderPage title="Pembayaran" />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/parent/reports"
+        element={
+          <ProtectedRoute allowedRoles={['parent']}>
+            <PlaceholderPage title="Laporan Progres" />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/parent/profile"
+        element={
+          <ProtectedRoute allowedRoles={['parent']}>
+            <PlaceholderPage title="Profil" />
+          </ProtectedRoute>
+        }
+      />
+
+      {/* Tutor Routes */}
+      <Route
+        path="/tutor"
+        element={
+          <ProtectedRoute allowedRoles={['tutor']}>
+            <PlaceholderPage title="Dashboard Tutor" />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/tutor/schedules"
+        element={
+          <ProtectedRoute allowedRoles={['tutor']}>
+            <PlaceholderPage title="Jadwal Mengajar" />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/tutor/reports"
+        element={
+          <ProtectedRoute allowedRoles={['tutor']}>
+            <PlaceholderPage title="Laporan Sesi" />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/tutor/earnings"
+        element={
+          <ProtectedRoute allowedRoles={['tutor']}>
+            <PlaceholderPage title="Pendapatan" />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/tutor/profile"
+        element={
+          <ProtectedRoute allowedRoles={['tutor']}>
+            <PlaceholderPage title="Profil Tutor" />
+          </ProtectedRoute>
+        }
+      />
+
+      {/* Catch-all */}
+      <Route path="*" element={<Navigate to="/" replace />} />
+    </Routes>
+  );
+}
+
+function App() {
+  return (
+    <AuthProvider>
+      <BrowserRouter>
+        <AppRoutes />
+        <Toaster
+          position="top-right"
+          toastOptions={{
+            duration: 4000,
+            style: {
+              background: '#363636',
+              color: '#fff',
+              borderRadius: '8px',
+            },
+            success: {
+              iconTheme: {
+                primary: '#10B981',
+                secondary: '#fff',
+              },
+            },
+            error: {
+              iconTheme: {
+                primary: '#EF4444',
+                secondary: '#fff',
+              },
+            },
+          }}
+        />
+      </BrowserRouter>
+    </AuthProvider>
+  );
+}
+
+export default App;

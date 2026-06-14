@@ -1,0 +1,513 @@
+import { useState, useEffect } from 'react';
+import { supabase } from '../../lib/supabase';
+import { Button, Card, Badge, Modal, DataTable, EmptyState } from '../../components/ui/Button';
+import { Input, Textarea } from '../../components/ui/Input';
+import type { Payment } from '../../types';
+import {
+  CreditCard,
+  Search,
+  Eye,
+  CheckCircle,
+  XCircle,
+  Clock,
+  DollarSign,
+  AlertCircle,
+  TrendingUp,
+  ArrowUpRight,
+  ArrowDownRight,
+} from 'lucide-react';
+import { format } from 'date-fns';
+import { id } from 'date-fns/locale';
+
+export function PaymentsPage() {
+  const [payments, setPayments] = useState<Payment[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [statusFilter, setStatusFilter] = useState('');
+  const [viewModalOpen, setViewModalOpen] = useState(false);
+  const [rejectModalOpen, setRejectModalOpen] = useState(false);
+  const [selectedPayment, setSelectedPayment] = useState<Payment | null>(null);
+  const [rejectionReason, setRejectionReason] = useState('');
+  const [processing, setProcessing] = useState(false);
+
+  useEffect(() => {
+    fetchPayments();
+  }, []);
+
+  const fetchPayments = async () => {
+    try {
+      setLoading(true);
+      const { data, error } = await supabase
+        .from('payments')
+        .select(`
+          *,
+          parent:parents(id, user:users(full_name, email)),
+          student_package:student_packages(
+            id,
+            package:packages(name, price),
+            student:students(name)
+          ),
+          verifier:users(id, full_name)
+        `)
+        .order('created_at', { ascending: false });
+
+      if (error) throw error;
+      setPayments(data || []);
+    } catch (error) {
+      console.error('Error fetching payments:', error);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleApprove = async (payment: Payment) => {
+    try {
+      setProcessing(true);
+      const { error } = await supabase.rpc('approve_payment', {
+        p_payment_id: payment.id,
+        p_verified_by: (await supabase.auth.getUser()).data.user?.id,
+      });
+
+      if (error) throw error;
+      fetchPayments();
+    } catch (error) {
+      console.error('Error approving payment:', error);
+    } finally {
+      setProcessing(false);
+    }
+  };
+
+  const handleReject = async () => {
+    if (!selectedPayment || !rejectionReason) return;
+
+    try {
+      setProcessing(true);
+      const { error } = await supabase.rpc('reject_payment', {
+        p_payment_id: selectedPayment.id,
+        p_rejected_by: (await supabase.auth.getUser()).data.user?.id,
+        p_reason: rejectionReason,
+      });
+
+      if (error) throw error;
+      setRejectModalOpen(false);
+      setRejectionReason('');
+      fetchPayments();
+    } catch (error) {
+      console.error('Error rejecting payment:', error);
+    } finally {
+      setProcessing(false);
+    }
+  };
+
+  const filteredPayments = payments.filter((payment) => {
+    const parentName = (payment.parent as any)?.user?.full_name?.toLowerCase() || '';
+    const matchesSearch = parentName.includes(searchQuery.toLowerCase());
+    const matchesStatus = !statusFilter || payment.status === statusFilter;
+    return matchesSearch && matchesStatus;
+  });
+
+  const formatCurrency = (amount: number) => {
+    return new Intl.NumberFormat('id-ID', {
+      style: 'currency',
+      currency: 'IDR',
+      minimumFractionDigits: 0,
+    }).format(amount);
+  };
+
+  const stats = {
+    total: payments.length,
+    pending: payments.filter((p) => p.status === 'pending').length,
+    approved: payments.filter((p) => p.status === 'approved').length,
+    rejected: payments.filter((p) => p.status === 'rejected').length,
+    totalAmount: payments
+      .filter((p) => p.status === 'approved')
+      .reduce((sum, p) => sum + Number(p.amount), 0),
+    pendingAmount: payments
+      .filter((p) => p.status === 'pending')
+      .reduce((sum, p) => sum + Number(p.amount), 0),
+  };
+
+  const columns = [
+    {
+      key: 'id' as const,
+      header: 'Pembayaran',
+      cell: (row: Payment) => (
+        <div>
+          <p className="font-medium text-gray-900">
+            {(row.parent as any)?.user?.full_name || 'Unknown'}
+          </p>
+          <p className="text-sm text-gray-500">
+            {(row.student_package as any)?.student?.name}
+          </p>
+        </div>
+      ),
+    },
+    {
+      key: 'package' as const,
+      header: 'Paket',
+      cell: (row: Payment) => (
+        <span className="text-gray-600">
+          {(row.student_package as any)?.package?.name || 'N/A'}
+        </span>
+      ),
+    },
+    {
+      key: 'amount' as const,
+      header: 'Jumlah',
+      cell: (row: Payment) => (
+        <span className="font-semibold text-gray-900">
+          {formatCurrency(row.amount)}
+        </span>
+      ),
+    },
+    {
+      key: 'method' as const,
+      header: 'Metode',
+      cell: (row: Payment) => (
+        <Badge variant="default">
+          {row.payment_method === 'bank_transfer' ? 'Transfer Bank' : row.payment_method}
+        </Badge>
+      ),
+    },
+    {
+      key: 'status' as const,
+      header: 'Status',
+      cell: (row: Payment) => (
+        <Badge
+          variant={
+            row.status === 'approved'
+              ? 'success'
+              : row.status === 'pending'
+                ? 'warning'
+                : 'danger'
+          }
+        >
+          {row.status === 'approved'
+            ? 'Disetujui'
+            : row.status === 'pending'
+              ? 'Menunggu'
+              : 'Ditolak'}
+        </Badge>
+      ),
+    },
+    {
+      key: 'date' as const,
+      header: 'Tanggal',
+      cell: (row: Payment) => (
+        <span className="text-gray-500 text-sm">
+          {format(new Date(row.created_at), 'd MMM yyyy', { locale: id })}
+        </span>
+      ),
+    },
+    {
+      key: 'actions' as const,
+      header: '',
+      cell: (row: Payment) => (
+        <div className="flex items-center gap-2">
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={() => {
+              setSelectedPayment(row);
+              setViewModalOpen(true);
+            }}
+          >
+            <Eye size={16} />
+          </Button>
+          {row.status === 'pending' && (
+            <>
+              <Button
+                variant="success"
+                size="sm"
+                onClick={() => handleApprove(row)}
+                loading={processing}
+              >
+                <CheckCircle size={16} />
+              </Button>
+              <Button
+                variant="danger"
+                size="sm"
+                onClick={() => {
+                  setSelectedPayment(row);
+                  setRejectModalOpen(true);
+                }}
+              >
+                <XCircle size={16} />
+              </Button>
+            </>
+          )}
+        </div>
+      ),
+    },
+  ];
+
+  return (
+    <div className="space-y-6">
+      <div>
+        <h1 className="text-2xl font-bold text-gray-900">Manajemen Pembayaran</h1>
+        <p className="text-gray-500 mt-1">Kelola semua pembayaran dan verifikasi</p>
+      </div>
+
+      {/* Stats */}
+      <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
+        <div className="bg-white rounded-xl border border-gray-200 p-4">
+          <div className="flex items-center justify-between">
+            <div>
+              <p className="text-sm text-gray-500">Total Transaksi</p>
+              <p className="text-2xl font-bold text-gray-900">{stats.total}</p>
+            </div>
+            <div className="w-10 h-10 bg-blue-100 rounded-lg flex items-center justify-center">
+              <CreditCard className="w-5 h-5 text-blue-600" />
+            </div>
+          </div>
+        </div>
+        <div className="bg-white rounded-xl border border-gray-200 p-4">
+          <div className="flex items-center justify-between">
+            <div>
+              <p className="text-sm text-gray-500">Menunggu Verifikasi</p>
+              <p className="text-2xl font-bold text-yellow-600">{stats.pending}</p>
+            </div>
+            <div className="w-10 h-10 bg-yellow-100 rounded-lg flex items-center justify-center">
+              <Clock className="w-5 h-5 text-yellow-600" />
+            </div>
+          </div>
+        </div>
+        <div className="bg-white rounded-xl border border-gray-200 p-4">
+          <div className="flex items-center justify-between">
+            <div>
+              <p className="text-sm text-gray-500">Total Pendapatan</p>
+              <p className="text-2xl font-bold text-green-600">
+                {formatCurrency(stats.totalAmount)}
+              </p>
+            </div>
+            <div className="w-10 h-10 bg-green-100 rounded-lg flex items-center justify-center">
+              <TrendingUp className="w-5 h-5 text-green-600" />
+            </div>
+          </div>
+        </div>
+        <div className="bg-white rounded-xl border border-gray-200 p-4">
+          <div className="flex items-center justify-between">
+            <div>
+              <p className="text-sm text-gray-500">PENDING (Rp)</p>
+              <p className="text-2xl font-bold text-orange-600">
+                {formatCurrency(stats.pendingAmount)}
+              </p>
+            </div>
+            <div className="w-10 h-10 bg-orange-100 rounded-lg flex items-center justify-center">
+              <AlertCircle className="w-5 h-5 text-orange-600" />
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <Card>
+        <div className="flex flex-col sm:flex-row gap-4 mb-6">
+          <div className="flex-1 relative">
+            <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
+            <input
+              type="text"
+              placeholder="Cari nama orang tua..."
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              className="w-full pl-10 pr-4 py-2.5 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+            />
+          </div>
+          <select
+            value={statusFilter}
+            onChange={(e) => setStatusFilter(e.target.value)}
+            className="px-4 py-2.5 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+          >
+            <option value="">Semua Status</option>
+            <option value="pending">Menunggu</option>
+            <option value="approved">Disetujui</option>
+            <option value="rejected">Ditolak</option>
+          </select>
+        </div>
+
+        <DataTable
+          data={filteredPayments}
+          columns={columns}
+          keyExtractor={(row) => row.id}
+          loading={loading}
+          emptyState={
+            <EmptyState
+              icon={<CreditCard size={24} />}
+              title="Tidak ada pembayaran"
+              description="Belum ada transaksi pembayaran."
+            />
+          }
+        />
+      </Card>
+
+      {/* View Modal */}
+      <Modal
+        isOpen={viewModalOpen}
+        onClose={() => setViewModalOpen(false)}
+        title="Detail Pembayaran"
+        size="lg"
+      >
+        {selectedPayment && (
+          <div className="space-y-4">
+            <div className="bg-gray-50 rounded-lg p-4">
+              <div className="flex items-center justify-between mb-4">
+                <span className="text-gray-500">Status</span>
+                <Badge
+                  variant={
+                    selectedPayment.status === 'approved'
+                      ? 'success'
+                      : selectedPayment.status === 'pending'
+                        ? 'warning'
+                        : 'danger'
+                  }
+                >
+                  {selectedPayment.status === 'approved'
+                    ? 'Disetujui'
+                    : selectedPayment.status === 'pending'
+                      ? 'Menunggu'
+                      : 'Ditolak'}
+                </Badge>
+              </div>
+              <div className="grid grid-cols-2 gap-4">
+                <div>
+                  <p className="text-sm text-gray-500">Nama Orang Tua</p>
+                  <p className="font-medium">
+                    {(selectedPayment.parent as any)?.user?.full_name}
+                  </p>
+                </div>
+                <div>
+                  <p className="text-sm text-gray-500">Email</p>
+                  <p className="font-medium">
+                    {(selectedPayment.parent as any)?.user?.email}
+                  </p>
+                </div>
+                <div>
+                  <p className="text-sm text-gray-500">Nama Siswa</p>
+                  <p className="font-medium">
+                    {(selectedPayment.student_package as any)?.student?.name}
+                  </p>
+                </div>
+                <div>
+                  <p className="text-sm text-gray-500">Paket</p>
+                  <p className="font-medium">
+                    {(selectedPayment.student_package as any)?.package?.name}
+                  </p>
+                </div>
+                <div>
+                  <p className="text-sm text-gray-500">Jumlah</p>
+                  <p className="font-bold text-lg">
+                    {formatCurrency(selectedPayment.amount)}
+                  </p>
+                </div>
+                <div>
+                  <p className="text-sm text-gray-500">Metode Pembayaran</p>
+                  <p className="font-medium capitalize">
+                    {selectedPayment.payment_method === 'bank_transfer'
+                      ? 'Transfer Bank'
+                      : selectedPayment.payment_method}
+                  </p>
+                </div>
+                <div>
+                  <p className="text-sm text-gray-500">Tanggal</p>
+                  <p className="font-medium">
+                    {format(new Date(selectedPayment.created_at), 'd MMMM yyyy', {
+                      locale: id,
+                    })}
+                  </p>
+                </div>
+                {selectedPayment.verified_at && (
+                  <div>
+                    <p className="text-sm text-gray-500">Diverifikasi</p>
+                    <p className="font-medium">
+                      {format(new Date(selectedPayment.verified_at), 'd MMMM yyyy', {
+                        locale: id,
+                      })}
+                    </p>
+                  </div>
+                )}
+              </div>
+            </div>
+
+            {selectedPayment.payment_proof && (
+              <div>
+                <p className="text-sm font-medium text-gray-700 mb-2">
+                  Bukti Pembayaran
+                </p>
+                <img
+                  src={selectedPayment.payment_proof}
+                  alt="Payment Proof"
+                  className="max-h-64 rounded-lg"
+                />
+              </div>
+            )}
+
+            {selectedPayment.status === 'pending' && (
+              <div className="flex gap-2 pt-4 border-t">
+                <Button
+                  variant="success"
+                  onClick={() => {
+                    handleApprove(selectedPayment);
+                    setViewModalOpen(false);
+                  }}
+                  loading={processing}
+                  className="flex-1"
+                >
+                  <CheckCircle size={16} />
+                  Setujui
+                </Button>
+                <Button
+                  variant="danger"
+                  onClick={() => {
+                    setViewModalOpen(false);
+                    setRejectModalOpen(true);
+                  }}
+                  className="flex-1"
+                >
+                  <XCircle size={16} />
+                  Tolak
+                </Button>
+              </div>
+            )}
+
+            {selectedPayment.rejection_reason && (
+              <div className="bg-red-50 border border-red-200 rounded-lg p-4">
+                <p className="text-sm text-red-600">
+                  <strong>Alasan Penolakan:</strong> {selectedPayment.rejection_reason}
+                </p>
+              </div>
+            )}
+          </div>
+        )}
+      </Modal>
+
+      {/* Reject Modal */}
+      <Modal
+        isOpen={rejectModalOpen}
+        onClose={() => setRejectModalOpen(false)}
+        title="Tolak Pembayaran"
+        footer={
+          <>
+            <Button variant="secondary" onClick={() => setRejectModalOpen(false)}>
+              Batal
+            </Button>
+            <Button variant="danger" onClick={handleReject} loading={processing}>
+              Tolak Pembayaran
+            </Button>
+          </>
+        }
+      >
+        <div className="space-y-4">
+          <p className="text-gray-600">
+            Mengapa pembayaran ini ditolak? Berikan alasan yang jelas.
+          </p>
+          <Textarea
+            label="Alasan Penolakan"
+            value={rejectionReason}
+            onChange={(e) => setRejectionReason(e.target.value)}
+            rows={4}
+            required
+          />
+        </div>
+      </Modal>
+    </div>
+  );
+}

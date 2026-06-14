@@ -1,0 +1,145 @@
+import type { Database } from '../lib/supabase';
+
+type Tables = Database['public']['Tables'];
+
+export type User = Tables['users']['Row'] & {
+  role?: Role;
+};
+
+export type Role = Tables['roles']['Row'];
+
+export type Parent = Tables['parents']['Row'] & {
+  user?: User;
+};
+
+export type Student = Tables['students']['Row'] & {
+  parent?: Parent;
+};
+
+export type Tutor = Tables['tutors']['Row'] & {
+  user?: User;
+  subjects?: TutorSubject[];
+};
+
+export type Subject = Tables['subjects']['Row'];
+
+export type TutorSubject = {
+  id: string;
+  tutor_id: string;
+  subject_id: string;
+  proficiency_level: string;
+  created_at: string;
+  subject?: Subject;
+};
+
+export type Package = Tables['packages']['Row'] & {
+  subject?: Subject;
+};
+
+export type StudentPackage = Tables['student_packages']['Row'] & {
+  package?: Package;
+  student?: Student;
+  parent?: Parent;
+};
+
+export type Payment = Tables['payments']['Row'] & {
+  student_package?: StudentPackage;
+  parent?: Parent;
+  verifier?: User;
+};
+
+export type Schedule = Tables['schedules']['Row'] & {
+  student?: Student;
+  tutor?: Tutor;
+  subject?: Subject;
+  student_package?: StudentPackage;
+};
+
+export type Attendance = Tables['attendance']['Row'] & {
+  schedule?: Schedule;
+  student?: Student;
+  tutor?: Tutor;
+};
+
+export type LessonReport = Tables['lesson_reports']['Row'] & {
+  schedule?: Schedule;
+  student?: Student;
+  tutor?: Tutor;
+};
+
+export type Review = Tables['reviews']['Row'] & {
+  schedule?: Schedule;
+  student?: Student;
+  tutor?: Tutor;
+  parent?: Parent;
+};
+
+export type TutorEarning = Tables['tutor_earnings']['Row'] & {
+  tutor?: Tutor;
+  schedule?: Schedule;
+};
+
+export type Withdrawal = Tables['withdrawals']['Row'] & {
+  tutor?: Tutor;
+  processor?: User;
+};
+
+export type Notification = Tables['notifications']['Row'];
+
+export type AuditLog = Tables['audit_logs']['Row'] & {
+  user?: User;
+};
+
+export type CMSSection = Tables['cms_sections']['Row'];
+
+export type SystemSetting = Tables['system_settings']['Row'];
+
+export type Transaction = {
+  id: string;
+  type: string;
+  reference_type: string | null;
+  reference_id: string | null;
+  user_id: string | null;
+  amount: number;
+  balance_before: number | null;
+  balance_after: number | null;
+  description: string | null;
+  metadata: Record<string, unknown>;
+  created_by: string | null;
+  updated_by: string | null;
+  created_at: string;
+  updated_at: string;
+};
+
+export type DashboardStats = {
+  total_students: number;
+  total_tutors: number;
+  total_parents: number;
+  active_schedules: number;
+  pending_payments: number;
+  total_revenue: number;
+  monthly_revenue: number;
+  sessions_completed: number;
+  average_rating: number;
+  pending_withdrawals: number;
+};
+
+export type UserRole = 'admin' | 'parent' | 'tutor' | 'student';
+
+export type AuthState = {
+  user: User | null;
+  profile: Parent | Tutor | null;
+  loading: boolean;
+  error: string | null;
+};
+
+export type CalendarEvent = {
+  id: string;
+  title: string;
+  start: Date;
+  end: Date;
+  status: string;
+  student?: Student;
+  tutor?: Tutor;
+  subject?: Subject;
+};
